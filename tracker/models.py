@@ -180,3 +180,23 @@ class Season(models.Model):
             'is_completed': self.is_completed,
             'progress_pct': self.progress_pct,
         }
+
+
+class DismissedRecommendation(models.Model):
+    """A recommended show the user marked "not interested" so it is not suggested again."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='dismissed_recommendations', db_index=True)
+    tvmaze_id = models.PositiveIntegerField()
+    title = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'tvmaze_id'],
+                name='unique_user_dismissed_recommendation',
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.user_id}: {self.title or self.tvmaze_id}"

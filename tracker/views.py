@@ -19,7 +19,8 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from .models import Show, Season
+from .models import Show, Season, DismissedRecommendation
+from . import recommendations
 from .email_service import send_user_monthly_digest
 
 logger = logging.getLogger('tracker.views')
@@ -1071,3 +1072,63 @@ def api_send_test_digest(request):
             'success': False,
             'error': message
         }, status=400)
+
+
+# =============================================================================
+# RECOMMENDATIONS
+# =============================================================================
+
+@require_http_methods(["GET"])
+@require_user_auth
+def api_get_recommendations(request):
+    """
+    Personalised show recommendations for the authenticated user.
+
+    Scored in-process from the user's library against a shared, cached TVMaze
+    candidate pool (see tracker/recommendations.py).
+    """
+    try:
+        limit = int(request.GET.get('limit', recommendations.DEFAULT_LIMIT))
+    except (TypeError, ValueError):
+        limit = recommendations.DEFAULT_LIMIT
+    limit = max(1, min(limit, recommendations.MAX_LIMIT))
+
+    try:
+        pool = recommendations.get_candidate_pool()
+        if not pool:
+            return JsonResponse({
+                'success': False,
+                'error': 'Recommendations are temporarily unavailable. Please try again shortly.',
+            }, status=503)
+
+        shows = list(Show.objects.filter(user=request.user).prefetch_related('seasons'))
+        dismissed = set(
+            DismissedRecommendation.objects.filter(user=request.user).values_list('tvmaze_id', flat=True)
+        )
+        result = recommendations.recommend(shows, pool, dismissed_ids=dismissed, limit=limit)
+        return JsonResponse({'success': True, **result})
+    except Exception as e:
+        logger.exception("Error in api_get_recommendations: %s", e)
+        return JsonResponse({'success': False, 'error': 'Could not generate recommendations.'}, status=500)
+
+
+@require_http_methods(["POST"])
+@require_user_auth
+def api_dismiss_recommendation(request):
+    """Marks a recommended show as 'not interested' so it is never suggested again."""
+    try:
+        data = json.loads(request.body or b'{}')
+    except ValueError:
+        return JsonResponse({'success': False, 'error': 'Invalid JSON body.'}, status=400)
+
+    tvmaze_id = data.get('id') if isinstance(data, dict) else None
+    if not isinstance(tvmaze_id, int) or isinstance(tvmaze_id, bool) or tvmaze_id <= 0:
+        return JsonResponse({'success': False, 'error': 'A valid show id is required.'}, status=400)
+
+    title = str(data.get('title') or '')[:255]
+    DismissedRecommendation.objects.get_or_create(
+        user=request.user,
+        tvmaze_id=tvmaze_id,
+        defaults={'title': title},
+    )
+    return JsonResponse({'success': True})

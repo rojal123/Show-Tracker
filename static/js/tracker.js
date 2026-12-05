@@ -24,6 +24,9 @@
     const searchCache = new Map();
     const detailsCache = new Map();
 
+    // Recommendations state
+    const RecsState = { items: [], loading: false };
+
     // DOM Elements
     const elements = {
         matrixViewContainer: document.getElementById('matrix-view-container'),
@@ -41,6 +44,11 @@
         themeToggle: document.getElementById('theme-toggle'),
         toastContainer: document.getElementById('toast-container'),
         paginationContainer: document.getElementById('pagination-container'),
+
+        // Recommendations
+        recsTrack: document.getElementById('recs-track'),
+        recsSubtitle: document.getElementById('recs-subtitle'),
+        btnRecsRefresh: document.getElementById('btn-recs-refresh'),
 
         // Stats
         statTotalShows: document.getElementById('stat-total-shows'),
@@ -1763,6 +1771,204 @@
     }
 
     // =========================================================================
+    // RECOMMENDATIONS
+    // =========================================================================
+    function setRecsMessage(html) {
+        elements.recsTrack.classList.add('is-message');
+        elements.recsTrack.innerHTML = `<div class="recs-message">${html}</div>`;
+    }
+
+    async function loadRecommendations() {
+        if (!elements.recsTrack || RecsState.loading) return;
+        RecsState.loading = true;
+        if (elements.btnRecsRefresh) elements.btnRecsRefresh.disabled = true;
+        elements.recsSubtitle.textContent = 'Finding shows you\'ll like\u2026';
+        setRecsMessage('Loading recommendations\u2026');
+
+        try {
+            const res = await fetch('/api/recommendations/?limit=12', { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Could not load recommendations');
+            RecsState.items = data.recommendations || [];
+            renderRecommendations(data);
+        } catch (err) {
+            console.error(err);
+            RecsState.items = [];
+            elements.recsSubtitle.textContent = 'Recommendations unavailable right now.';
+            setRecsMessage(`${escapeHtml(err.message || 'Could not load recommendations.')}<br>
+                <button type="button" class="btn btn-secondary btn-sm" data-rec-action="retry">Try again</button>`);
+        } finally {
+            RecsState.loading = false;
+            if (elements.btnRecsRefresh) elements.btnRecsRefresh.disabled = false;
+        }
+    }
+
+    function renderRecommendations(data) {
+        if (data.mode === 'personalized' && data.based_on && data.based_on.length) {
+            elements.recsSubtitle.textContent = `Based on your taste for ${data.based_on.join(', ')}.`;
+        } else {
+            elements.recsSubtitle.textContent = 'Top-rated picks. Track a few shows and these will be tailored to you.';
+        }
+
+        if (!RecsState.items.length) {
+            setRecsMessage('No new recommendations right now. Track more shows, then hit Refresh.');
+            return;
+        }
+
+        elements.recsTrack.classList.remove('is-message');
+        elements.recsTrack.innerHTML = RecsState.items.map(buildRecCardHtml).join('');
+    }
+
+    function buildRecCardHtml(rec) {
+        const initials = escapeHtml((rec.title || '?').substring(0, 2).toUpperCase());
+        const poster = rec.poster_url
+            ? `<img src="${escapeHtml(rec.poster_url)}" alt="${escapeHtml(rec.title)}" class="card-poster-img" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+               <div class="card-poster-fallback" style="display:none;">${initials}</div>`
+            : `<div class="card-poster-fallback">${initials}</div>`;
+        const genreChips = (rec.genres || []).slice(0, 3)
+            .map(g => `<span class="rec-genre-chip">${escapeHtml(g)}</span>`).join('');
+        const meta = [rec.year, rec.platform].filter(Boolean).map(escapeHtml).join(' &bull; ');
+
+        return `
+            <div class="show-card rec-card" data-rec-id="${rec.id}" ${rec.summary ? `title="${escapeHtml(rec.summary)}"` : ''}>
+                <div class="card-poster-area">
+                    ${poster}
+                    <div class="rec-match-badge">${Number(rec.match) || 0}% MATCH</div>
+                    ${rec.rating ? `<div class="card-rating-top">\u2605 ${Number(rec.rating).toFixed(1)}</div>` : ''}
+                </div>
+                <div class="card-body">
+                    <div class="card-title-box">
+                        <h4 class="card-title">${escapeHtml(rec.title)}</h4>
+                        <div class="card-meta-text">${meta}</div>
+                    </div>
+                    ${genreChips ? `<div class="rec-genres">${genreChips}</div>` : ''}
+                    <div class="rec-reason">${escapeHtml(rec.reason || '')}</div>
+                </div>
+                <div class="rec-footer">
+                    <button type="button" class="btn btn-primary btn-sm" data-rec-action="add" data-rec-id="${rec.id}">+ Plan to Watch</button>
+                    <button type="button" class="btn-icon" data-rec-action="dismiss" data-rec-id="${rec.id}" title="Not interested" aria-label="Not interested in ${escapeHtml(rec.title)}">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    function removeRecommendationCard(recId) {
+        RecsState.items = RecsState.items.filter(r => r.id !== recId);
+        const card = elements.recsTrack.querySelector(`.rec-card[data-rec-id="${recId}"]`);
+        const finish = () => {
+            if (card) card.remove();
+            if (!RecsState.items.length) {
+                setRecsMessage('You\'re all caught up. Hit Refresh for more picks.');
+            }
+        };
+        if (card) {
+            card.classList.add('is-removing');
+            setTimeout(finish, 200);
+        } else {
+            finish();
+        }
+    }
+
+    async function addRecommendation(recId, btn) {
+        const rec = RecsState.items.find(r => r.id === recId);
+        if (!rec || !SpamGuard.acquire(`rec_add_${recId}`, 1500)) return;
+
+        Loading.setButtonLoading(btn, true, 'Adding...');
+        Loading.start();
+        try {
+            // Pull the exact season/episode breakdown, same source as the add-show autocomplete
+            let details = detailsCache.get(String(recId));
+            if (!details) {
+                const detailsRes = await fetch(`/api/fetch-external-show-details/?id=${recId}`);
+                details = await detailsRes.json();
+                if (!details.success) throw new Error(details.error || 'Could not load show details');
+                detailsCache.set(String(recId), details);
+            }
+
+            const seasons = (details.seasons && details.seasons.length)
+                ? details.seasons.map((s, i) => ({
+                    season_number: i + 1,
+                    total_episodes: Math.max(1, s.total_episodes || 10),
+                    episodes_watched: 0,
+                }))
+                : [{ season_number: 1, total_episodes: 10, episodes_watched: 0 }];
+
+            const res = await fetch('/api/shows/create/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+                body: JSON.stringify({
+                    title: details.title || rec.title,
+                    release_year: details.release_year || rec.year || null,
+                    poster_url: details.poster_url || rec.poster_url || null,
+                    platform: details.platform || rec.platform || '',
+                    status: 'PLAN_TO_WATCH',
+                    rating: details.rating || rec.rating || 0,
+                    genres: details.genres || (rec.genres || []).join(', '),
+                    notes: details.notes || rec.summary || '',
+                    total_seasons: seasons.length,
+                    seasons: seasons,
+                }),
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Could not add show');
+
+            AppState.shows.unshift(data.show);
+            AppState.currentPage = 1;
+            updateStatsUI(data.stats);
+            renderApp();
+            removeRecommendationCard(recId);
+            showToast(`Added "${data.show.title}" to Plan to Watch`, 'success');
+        } catch (err) {
+            console.error(err);
+            showToast(err.message || 'Could not add show', 'error');
+            Loading.setButtonLoading(btn, false);
+        } finally {
+            Loading.done();
+        }
+    }
+
+    async function dismissRecommendation(recId, btn) {
+        const rec = RecsState.items.find(r => r.id === recId);
+        if (!rec || !SpamGuard.acquire(`rec_dismiss_${recId}`, 800)) return;
+
+        btn.disabled = true;
+        try {
+            const res = await fetch('/api/recommendations/dismiss/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+                body: JSON.stringify({ id: recId, title: rec.title }),
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || 'Could not hide recommendation');
+            removeRecommendationCard(recId);
+        } catch (err) {
+            console.error(err);
+            showToast(err.message || 'Could not hide recommendation', 'error');
+            btn.disabled = false;
+        }
+    }
+
+    function setupRecommendationListeners() {
+        if (!elements.recsTrack) return;
+        elements.recsTrack.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-rec-action]');
+            if (!btn || btn.disabled) return;
+            const action = btn.dataset.recAction;
+            const recId = Number(btn.dataset.recId);
+            if (action === 'add') addRecommendation(recId, btn);
+            else if (action === 'dismiss') dismissRecommendation(recId, btn);
+            else if (action === 'retry') loadRecommendations();
+        });
+        if (elements.btnRecsRefresh) {
+            elements.btnRecsRefresh.addEventListener('click', () => {
+                if (SpamGuard.acquire('recs_refresh', 600)) loadRecommendations();
+            });
+        }
+    }
+
+    // =========================================================================
     // EVENT LISTENERS & INITIALIZATION
     // =========================================================================
     function setupEventListeners() {
@@ -2098,6 +2304,7 @@
         openDeleteModal,
         stepQuickEpisode,
         toggleSeasonComplete,
+        loadRecommendations,
         reindexSeasonBuilderRows,
         reindexSeasonRows: reindexSeasonBuilderRows,
         Loading,
@@ -2110,7 +2317,9 @@
         initTheme();
         initData();
         setupEventListeners();
+        setupRecommendationListeners();
         renderApp();
+        loadRecommendations();
     }
 
     if (document.readyState === 'loading') {

@@ -23,4 +23,6 @@ urlpatterns = [
     path('api/search-external-shows/', views.api_search_external_shows, name='api_search_external_shows'),
     path('api/fetch-external-show-details/', views.api_fetch_external_show_details, name='api_fetch_external_show_details'),
     path('api/send-test-digest/', views.api_send_test_digest, name='api_send_test_digest'),
+    path('api/recommendations/', views.api_get_recommendations, name='api_get_recommendations'),
+    path('api/recommendations/dismiss/', views.api_dismiss_recommendation, name='api_dismiss_recommendation'),
 ]

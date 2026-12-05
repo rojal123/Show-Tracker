@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Show, Season
+from .models import Show, Season, DismissedRecommendation
 
 
 class SeasonInline(admin.TabularInline):
@@ -21,3 +21,9 @@ class SeasonAdmin(admin.ModelAdmin):
     list_display = ('show', 'season_number', 'episodes_watched', 'total_episodes', 'is_completed')
     list_filter = ('is_completed', 'show')
     search_fields = ('show__title',)
+
+
+@admin.register(DismissedRecommendation)
+class DismissedRecommendationAdmin(admin.ModelAdmin):
+    list_display = ('title', 'tvmaze_id', 'user', 'created_at')
+    search_fields = ('title', 'user__username')

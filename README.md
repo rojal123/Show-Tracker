@@ -46,13 +46,23 @@ A modern, high-contrast, black-and-white TV series and show tracker built with *
 - Overall Completion Rate percentage with progress bar.
 - Estimated Hours watched (~45 min/ep avg).
 
-### 6. Filters, Search & View Modes
+### 6. Personalized Recommendations
+- **"Recommended for You" row** on the dashboard, with a match percentage and a one-line reason on every card (e.g. *Because you watched Dark and Black Mirror*).
+- **Taste profile built from your own library**: genres and platforms are weighted by status (Completed > Watching > Plan to Watch > On Hold), your ratings, and watch progress. **Dropped shows count against their genres**, so you stop seeing things you've already bounced off.
+- **Scoring**: `55% genre affinity + 30% show rating + 10% platform affinity + 5% recency`, followed by a diversity pass so one genre can't fill the whole row.
+- **Candidates come from TVMaze** (the same source as the add-show autocomplete): a few pages of the show index plus what is currently on the streaming/TV schedules, cached in memory for 6 hours. Shows already in your tracker, dismissed shows, shows rated under 6.5, and shows without a poster are never suggested.
+- **One-click actions**: **+ Plan to Watch** adds the show with its full season/episode breakdown; **✕ Not interested** hides it permanently.
+- **Cold start**: with an empty library the row shows top-rated picks until you track a few shows.
+- **Privacy**: recommendations are computed only from *your* library. Other users' data is never used.
+- **Tuning**: set `RECOMMENDATION_INDEX_PAGES` (a tuple of TVMaze index page numbers, default `(0, 1, 2, 3, 4, 5)`) in `config/settings.py` to widen or shift the candidate pool. Keep total upstream requests under TVMaze's rate limit (20 calls / 10 s).
+
+### 7. Filters, Search & View Modes
 - Live search by title, platform, genres, and notes (press `/` shortcut to focus).
 - Filter tabs: *All*, *Watching*, *Plan to Watch*, *Completed*, *On Hold*, *Dropped*.
 - Sorting: *Recently Updated*, *Title (A-Z)*, *Progress (High to Low)*, *Rating (High to Low)*, *Seasons (Most)*.
 - View Mode Switcher: **Tabular Matrix View** vs **Cards Grid View**.
 
-### 7. Reliability, Aesthetics & UX
+### 8. Reliability, Aesthetics & UX
 - **Monochrome Design System**: Clean high-contrast palette with light and dark themes, 4px/8px spatial rhythm tokens, and typography pairing (Outfit, Plus Jakarta Sans, JetBrains Mono).
 - **SpamGuard & Plain Loader**: Prevents rapid duplicate button clicks, API race conditions, and provides tactile button loading spinners and top progress indicators.
 - **Toast Notifications**: Built-in notifications using Toastify.
@@ -71,12 +81,14 @@ Show-Tracker/
 │   ├── wsgi.py
 │   └── asgi.py
 ├── tracker/                   # Show Tracker Application
-│   ├── models.py              # User-scoped Show and Season models
+│   ├── models.py              # User-scoped Show, Season and DismissedRecommendation models
 │   ├── views.py               # Auth views, dashboard, and RESTful API endpoints
+│   ├── recommendations.py     # Taste profile, scoring engine and TVMaze candidate pool
 │   ├── urls.py                # URL endpoints (auth, api, oauth)
 │   ├── email_service.py       # Digest compiler and SMTP multi-part sender
 │   ├── admin.py               # Django Admin configuration
-│   ├── tests.py               # 43 automated unit tests
+│   ├── tests.py               # Core automated unit tests
+│   ├── test_recommendations.py# 37 tests for the recommendation engine and API
 │   ├── management/
 │   │   └── commands/
 │   │       └── send_monthly_updates.py # Monthly email dispatch CLI
