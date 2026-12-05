@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}SHOW TRACKER // Minimalist TV Series Matrix{% endblock %}</title>
+    <meta name="description" content="A modern, high-contrast monochrome TV series and show tracker with a season-by-season tabular matrix and interactive episode controls.">
+    <meta name="theme-color" content="#0c0d0e">
+    
+    {% load static %}
+    <!-- Favicon & Touch Icons -->
+    <link rel="icon" type="image/x-icon" href="{% static 'favicon.ico' %}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{% static 'img/favicon-32x32.png' %}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{% static 'img/favicon-16x16.png' %}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{% static 'img/apple-touch-icon.png' %}">
+
+    <!-- Open Graph / Facebook / WhatsApp / LinkedIn / Discord / Telegram -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Show Tracker">
+    <meta property="og:title" content="Show Tracker // Minimalist TV Series Matrix">
+    <meta property="og:description" content="Track your TV series with a season-by-season matrix, interactive episode controls, and personal progress analytics.">
+    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/og-image.png' %}">
+    <meta property="og:image:secure_url" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/og-image.png' %}">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="BINGE Show Tracker Logo">
+    <meta property="og:url" content="{{ request.build_absolute_uri }}">
+
+    <!-- Twitter Card Meta Tags -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Show Tracker // Minimalist TV Series Matrix">
+    <meta name="twitter:description" content="Track your TV series with a season-by-season matrix, interactive episode controls, and personal progress analytics.">
+    <meta name="twitter:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/og-image.png' %}">
+    <meta name="twitter:image:alt" content="BINGE Show Tracker Logo">
+
+    <!-- Modern Inviting Fonts: Outfit, Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="{% static 'vendor/toastify.css' %}">
+    <link rel="stylesheet" href="{% static 'css/tracker.css' %}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body class="bg-base text-primary antialiased selection-invert">
+    <!-- Global Minimalist Top Progress Loader -->
+    <div id="global-loader-bar" class="global-loader-bar" style="display:none;" role="progressbar" aria-label="Loading content" aria-valuemin="0" aria-valuemax="100">
+        <div class="global-loader-progress"></div>
+    </div>
+
+    <!-- Screen Reader & Keyboard Skip Link -->
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <!-- Top Navigation Bar -->
+    <header class="site-header" role="banner">
+        <div class="header-container">
+            <div class="brand-group">
+                <a href="{% url 'tracker:index' %}" class="brand-link" aria-label="Show Tracker Home">
+                    <div class="brand-logo-box">
+                        <img src="{% static 'img/favicon-32x32.png' %}" alt="BINGE Logo" width="22" height="22" style="display:block; border-radius: 4px;">
+                    </div>
+                    <div class="brand-text">
+                        <span class="brand-title">SHOW<span class="brand-accent">TRACKER</span></span>
+                        <span class="brand-tag">v2.0 // MATRIX</span>
+                    </div>
+                </a>
+            </div>
+
+            <!-- Global Action Bar -->
+            <div class="header-actions">
+                <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle light/dark theme" title="Toggle theme">
+                    <svg class="sun-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2"></path>
+                        <path d="M12 20v2"></path>
+                        <path d="m4.93 4.93 1.41 1.41"></path>
+                        <path d="m17.66 17.66 1.41 1.41"></path>
+                        <path d="M2 12h2"></path>
+                        <path d="M20 12h2"></path>
+                        <path d="m6.34 17.66-1.41 1.41"></path>
+                        <path d="m19.07 4.93-1.41 1.41"></path>
+                    </svg>
+                    <svg class="moon-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+                    </svg>
+                </button>
+
+                {% if request.user.is_authenticated %}
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json" title="Export shows backup">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>Backup</span>
+                </button>
+
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-import-trigger" title="Import shows backup">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <span>Restore</span>
+                </button>
+                <input type="file" id="import-file-input" accept=".json" style="display:none;" aria-label="Upload backup file">
+
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-email-digest" title="Send TV progress summary to {{ request.user.email|default:'your email' }}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect width="20" height="16" x="2" y="4" rx="2"></rect>
+                        <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                    </svg>
+                    <span>Email Digest</span>
+                </button>
+
+                <div class="user-session-pill font-mono" title="Signed in as {{ request.user.username }}">
+                    <span class="user-dot"></span>
+                    <span class="user-name">@{{ request.user.username }}</span>
+                </div>
+
+                <a href="{% url 'tracker:logout' %}" class="btn btn-secondary btn-sm" id="btn-logout" title="Sign out of account">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                        <polyline points="16 17 21 12 16 7"></polyline>
+                        <line x1="21" y1="12" x2="9" y2="12"></line>
+                    </svg>
+                    <span>Logout</span>
+                </a>
+
+                <button type="button" class="btn btn-primary" id="btn-open-add-modal" aria-haspopup="dialog">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span>Add Show</span>
+                </button>
+                {% else %}
+                <a href="{% url 'tracker:login' %}" class="btn btn-secondary btn-sm">Sign In</a>
+                <a href="{% url 'tracker:register' %}" class="btn btn-primary btn-sm">Register</a>
+                {% endif %}
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main id="main-content" class="main-layout" role="main">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="toast-stack" role="region" aria-live="polite" aria-label="Notifications"></div>
+
+    <!-- CSRF Token Meta for Javascript -->
+    {% csrf_token %}
+
+    <script src="{% static 'vendor/toastify.js' %}"></script>
+    <script src="{% static 'js/tracker.js' %}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>
